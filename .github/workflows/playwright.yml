@@ -15,7 +15,7 @@ jobs:
       - name: Setup Node.js
         uses: actions/setup-node@v4
         with:
-          node-version: 20
+          node-version: 24
 
       - name: Install Playwright
         run: |
@@ -29,6 +29,13 @@ jobs:
           cat > tests/site.spec.js <<'EOF'
           const { test, expect } = require('@playwright/test');
 
+          test.use({
+            viewport: { width: 390, height: 844 },
+            deviceScaleFactor: 1,
+            isMobile: true,
+            hasTouch: true
+          });
+
           const pages = [
             { name: 'Home', path: '/' },
             { name: 'Services', path: '/services.php' },
@@ -37,20 +44,74 @@ jobs:
             { name: 'About', path: '/about.php' }
           ];
 
+          const errorMarkers = [
+            /404\s*not\s*found/i,
+            /page not found/i,
+            /the page you were looking for could not be found/i,
+            /proudly powered by infinityfree/i
+          ];
+
           for (const item of pages) {
-            test(`${item.name} page loads`, async ({ page }) => {
+            test(`${item.name} page loads real content`, async ({ page }) => {
               const response = await page.goto(
                 `https://aicreator.ct.ws${item.path}`,
                 { waitUntil: 'domcontentloaded', timeout: 60000 }
               );
 
               expect(response).not.toBeNull();
-              expect(response.status()).toBeLessThan(400);
+
+              const title = await page.title();
+              const bodyText = await page.locator('body').innerText();
+
+              await page.evaluate(async () => {
+                if (document.fonts?.ready) {
+                  await document.fonts.ready;
+                }
+
+                await Promise.all(
+                  Array.from(document.images).map(img => {
+                    if (img.complete) return Promise.resolve();
+
+                    return new Promise(resolve => {
+                      img.addEventListener('load', resolve, { once: true });
+                      img.addEventListener('error', resolve, { once: true });
+                      setTimeout(resolve, 10000);
+                    });
+                  })
+                );
+              });
 
               await page.screenshot({
                 path: `artifacts/${item.name.toLowerCase()}.png`,
-                fullPage: true
+                fullPage: true,
+                animations: 'disabled'
               });
+
+              expect(
+                response.status(),
+                `${item.name}: HTTP error`
+              ).toBeLessThan(400);
+
+              expect(
+                title,
+                `${item.name}: error page title`
+              ).not.toMatch(/404|not found|error/i);
+
+              expect(
+                bodyText.trim().length,
+                `${item.name}: page is empty`
+              ).toBeGreaterThan(60);
+
+              for (const marker of errorMarkers) {
+                expect(
+                  bodyText,
+                  `${item.name}: error page detected`
+                ).not.toMatch(marker);
+              }
+
+              if (item.name === 'Home') {
+                expect(bodyText).toMatch(/AI\s*VISUAL\s*CREATOR/i);
+              }
             });
           }
           EOF
@@ -62,6 +123,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: website-screenshots
+          name: website-screenshots-mobile
           path: artifacts/
           if-no-files-found: ignore
+          
