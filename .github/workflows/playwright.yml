@@ -36,82 +36,89 @@ jobs:
             hasTouch: true
           });
 
-          const pages = [
-            { name: 'Home', path: '/' },
-            { name: 'Services', path: '/services.php' },
-            { name: 'Projects', path: '/projects.php' },
-            { name: 'Portfolio', path: '/portfolio.php' },
-            { name: 'About', path: '/about.php' }
+          const sections = [
+            {
+              name: 'Home',
+              id: 'home-section',
+              image: 'img.artwork-image',
+              file: 'home'
+            },
+            {
+              name: 'Services',
+              id: 'services-section',
+              image: 'img.art',
+              file: 'services'
+            },
+            {
+              name: 'Projects',
+              id: 'portfolio-section',
+              image: 'img.portfolio-art',
+              file: 'projects'
+            },
+            {
+              name: 'Portfolio',
+              id: 'work-portfolio-section',
+              image: '#portfolioArtwork img',
+              file: 'portfolio'
+            },
+            {
+              name: 'About',
+              id: 'about-section',
+              image: 'img.art',
+              file: 'about'
+            }
           ];
 
-          const errorMarkers = [
-            /404\s*not\s*found/i,
-            /page not found/i,
-            /the page you were looking for could not be found/i,
-            /proudly powered by infinityfree/i
-          ];
-
-          for (const item of pages) {
-            test(`${item.name} page loads real content`, async ({ page }) => {
+          for (const item of sections) {
+            test(`${item.name} section renders`, async ({ page }) => {
               const response = await page.goto(
-                `https://aicreator.ct.ws${item.path}`,
+                `https://aicreator.ct.ws/?i=1#${item.id}`,
                 { waitUntil: 'domcontentloaded', timeout: 60000 }
               );
 
               expect(response).not.toBeNull();
+              expect(response.status()).toBe(200);
 
               const title = await page.title();
-              const bodyText = await page.locator('body').innerText();
 
-              await page.evaluate(async () => {
-                if (document.fonts?.ready) {
-                  await document.fonts.ready;
-                }
+              const diagnostic = await page.evaluate(() => ({
+                url: location.href,
+                title: document.title,
+                textLength:
+                  document.body?.innerText?.trim().length ?? 0,
+                sectionIds:
+                  Array.from(document.querySelectorAll('section[id]'))
+                    .map(section => section.id),
+                imageCount: document.images.length
+              }));
 
-                await Promise.all(
-                  Array.from(document.images).map(img => {
-                    if (img.complete) return Promise.resolve();
+              console.log(
+                `[DIAGNOSTIC] ${item.name}:`,
+                JSON.stringify(diagnostic)
+              );
 
-                    return new Promise(resolve => {
-                      img.addEventListener('load', resolve, { once: true });
-                      img.addEventListener('error', resolve, { once: true });
-                      setTimeout(resolve, 10000);
-                    });
-                  })
-                );
-              });
+              expect(title).toMatch(/AI VISUAL CREATOR/i);
 
-              await page.screenshot({
-                path: `artifacts/${item.name.toLowerCase()}.png`,
-                fullPage: true,
+              const section = page.locator(`#${item.id}`);
+              await expect(section).toHaveCount(1);
+              await expect(section).toBeVisible();
+
+              const image = section.locator(item.image).first();
+
+              await expect(image).toBeVisible();
+              await image.scrollIntoViewIfNeeded();
+
+              await expect.poll(
+                () => image.evaluate(img =>
+                  img.complete && img.naturalWidth > 0
+                ),
+                { timeout: 20000 }
+              ).toBe(true);
+
+              await section.screenshot({
+                path: `artifacts/${item.file}.png`,
                 animations: 'disabled'
               });
-
-              expect(
-                response.status(),
-                `${item.name}: HTTP error`
-              ).toBeLessThan(400);
-
-              expect(
-                title,
-                `${item.name}: error page title`
-              ).not.toMatch(/404|not found|error/i);
-
-              expect(
-                bodyText.trim().length,
-                `${item.name}: page is empty`
-              ).toBeGreaterThan(60);
-
-              for (const marker of errorMarkers) {
-                expect(
-                  bodyText,
-                  `${item.name}: error page detected`
-                ).not.toMatch(marker);
-              }
-
-              if (item.name === 'Home') {
-                expect(bodyText).toMatch(/AI\s*VISUAL\s*CREATOR/i);
-              }
             });
           }
           EOF
@@ -126,4 +133,3 @@ jobs:
           name: website-screenshots-mobile
           path: artifacts/
           if-no-files-found: ignore
-          
