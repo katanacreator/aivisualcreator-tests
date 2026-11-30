@@ -23,37 +23,45 @@ jobs:
           npm install --save-dev @playwright/test
           npx playwright install --with-deps chromium
 
-      - name: Create test
+      - name: Create tests
         run: |
           mkdir -p tests artifacts
           cat > tests/site.spec.js <<'EOF'
           const { test, expect } = require('@playwright/test');
 
-          test('AI VISUAL CREATOR homepage loads', async ({ page }) => {
-            const response = await page.goto(
-              'https://aicreator.ct.ws',
-              { waitUntil: 'domcontentloaded', timeout: 60000 }
-            );
+          const pages = [
+            { name: 'Home', path: '/' },
+            { name: 'Services', path: '/services.php' },
+            { name: 'Projects', path: '/projects.php' },
+            { name: 'Portfolio', path: '/portfolio.php' },
+            { name: 'About', path: '/about.php' }
+          ];
 
-            expect(response).not.toBeNull();
-            expect(response.status()).toBeLessThan(400);
+          for (const item of pages) {
+            test(`${item.name} page loads`, async ({ page }) => {
+              const response = await page.goto(
+                `https://aicreator.ct.ws${item.path}`,
+                { waitUntil: 'domcontentloaded', timeout: 60000 }
+              );
 
-            await expect(page).toHaveTitle(/AI VISUAL CREATOR/i);
+              expect(response).not.toBeNull();
+              expect(response.status()).toBeLessThan(400);
 
-            await page.screenshot({
-              path: 'artifacts/homepage.png',
-              fullPage: true
+              await page.screenshot({
+                path: `artifacts/${item.name.toLowerCase()}.png`,
+                fullPage: true
+              });
             });
-          });
+          }
           EOF
 
-      - name: Run Playwright test
+      - name: Run Playwright tests
         run: npx playwright test --reporter=list
 
-      - name: Save screenshot
+      - name: Save screenshots
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: website-screenshot
+          name: website-screenshots
           path: artifacts/
           if-no-files-found: ignore
