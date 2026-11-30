@@ -1,0 +1,59 @@
+
+name: Playwright Website Check
+
+on:
+  workflow_dispatch:
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 20
+
+      - name: Install Playwright
+        run: |
+          npm init -y
+          npm install --save-dev @playwright/test
+          npx playwright install --with-deps chromium
+
+      - name: Create test
+        run: |
+          mkdir -p tests artifacts
+          cat > tests/site.spec.js <<'EOF'
+          const { test, expect } = require('@playwright/test');
+
+          test('AI VISUAL CREATOR homepage loads', async ({ page }) => {
+            const response = await page.goto(
+              'https://aicreator.ct.ws',
+              { waitUntil: 'domcontentloaded', timeout: 60000 }
+            );
+
+            expect(response).not.toBeNull();
+            expect(response.status()).toBeLessThan(400);
+
+            await expect(page).toHaveTitle(/AI VISUAL CREATOR/i);
+
+            await page.screenshot({
+              path: 'artifacts/homepage.png',
+              fullPage: true
+            });
+          });
+          EOF
+
+      - name: Run Playwright test
+        run: npx playwright test --reporter=list
+
+      - name: Save screenshot
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: website-screenshot
+          path: artifacts/
+          if-no-files-found: ignore
